@@ -36,7 +36,9 @@ const FIXTURE = `<!DOCTYPE html>
 </html>`;
 
 function makeDom() {
-  return new JSDOM(FIXTURE, { runScripts: "dangerously", url: "https://source.example/post" });
+  const dom = new JSDOM(FIXTURE, { runScripts: "dangerously", url: "https://source.example/post" });
+  stubScroll(dom.window);
+  return dom;
 }
 
 function loadBookmarkletsPage() {
@@ -72,6 +74,24 @@ function captureNavigations(win) {
   return navigations;
 }
 
+/* jsdom has no layout, so give the page a height and record the scrolls. */
+function stubScroll(win, height) {
+  const positions = [];
+  let y = 0;
+
+  Object.defineProperty(win, "scrollX", { get: () => 0, configurable: true });
+  Object.defineProperty(win, "scrollY", { get: () => y, configurable: true });
+  Object.defineProperty(win.document.documentElement, "scrollHeight", {
+    get: () => height || 0,
+    configurable: true,
+  });
+  win.scrollTo = (x, top) => {
+    y = typeof top === "number" ? top : 0;
+    positions.push(y);
+  };
+  return positions;
+}
+
 function loadReadableSource(win) {
   win.eval(fs.readFileSync(path.join(ROOT, "bookmarklet.js"), "utf8"));
   return win.ReadabilityShareBookmarks;
@@ -102,7 +122,7 @@ test("the injected bookmarklet shares exactly what the readable source builds", 
   assert.equal(button.tagName, "BUTTON");
 
   button.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 250));
   assert.ok(shared, "clicking the button should call navigator.share");
 
   const sourceDom = makeDom();
@@ -129,7 +149,7 @@ test("the shared payload captures rendered state, not just markup", async () => 
   win.document
     .getElementById("__readabilityShareBtn")
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 250));
 
   const text = shared.text;
   assert.ok(text.startsWith("<!DOCTYPE html>"), "doctype preserved");
@@ -166,7 +186,7 @@ test("a refused share falls back to navigating straight into the app", async () 
   win.document
     .getElementById("__readabilityShareBtn")
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise((resolve) => setTimeout(resolve, 250));
 
   assert.equal(navigations.length, 1, "should have navigated to the app");
 
@@ -192,7 +212,7 @@ test("a cancelled share does not navigate away", async () => {
   win.document
     .getElementById("__readabilityShareBtn")
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise((resolve) => setTimeout(resolve, 250));
 
   assert.equal(navigations.length, 0, "AbortError is a cancellation, not a failure");
 });
@@ -234,6 +254,7 @@ test("the app bookmarklet navigates to the page with the payload attached", asyn
   const navigations = captureNavigations(win);
 
   win.eval(sources["bm-app"]);
+  await new Promise((resolve) => setTimeout(resolve, 250));
 
   assert.equal(navigations.length, 1, "should have navigated once");
   assert.ok(navigations[0].startsWith("https://your-app.example/?"), "should target the app");
@@ -269,6 +290,7 @@ test("the intent is carried in the URL when one is given", async () => {
   const win = withIntent.window;
   const navigations = captureNavigations(win);
   win.eval(sources["bm-app-wallabag"]);
+  await new Promise((resolve) => setTimeout(resolve, 250));
   assert.equal(navigations.length, 1, "should have navigated once");
   assert.ok(
     navigations[0].includes("i=wallabag"),
@@ -279,6 +301,7 @@ test("the intent is carried in the URL when one is given", async () => {
   const win2 = without.window;
   const nav2 = captureNavigations(win2);
   win2.eval(sources["bm-app"]);
+  await new Promise((resolve) => setTimeout(resolve, 250));
   assert.ok(!nav2[0].includes("i=wallabag"), "no intent should mean no i parameter");
 
   const win3 = makeDom().window;
@@ -312,6 +335,7 @@ function noisyDom() {
   const frame = dom.window.document.querySelector("iframe");
   frame.contentDocument.body.innerHTML = "<p>content inside a frame</p>";
 
+  stubScroll(dom.window);
   return dom;
 }
 
@@ -329,7 +353,7 @@ test("the bookmarklet strips scripts, styles, comments and handlers", async () =
   win.document
     .getElementById("__readabilityShareBtn")
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 250));
 
   const html = captured.text;
   assert.ok(!html.includes("<script"), "scripts should be gone");
@@ -354,7 +378,7 @@ test("the bookmarklet inlines same-origin frame content", async () => {
   win.document
     .getElementById("__readabilityShareBtn")
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 250));
 
   assert.ok(
     captured.text.includes("content inside a frame"),
@@ -377,7 +401,7 @@ test("the readable source and the one-liner strip the same things", async () => 
   win.document
     .getElementById("__readabilityShareBtn")
     .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 250));
 
   const sourceDom = noisyDom();
   const sourceWin = sourceDom.window;
@@ -385,4 +409,28 @@ test("the readable source and the one-liner strip the same things", async () => 
   const expected = bm.buildShareableHtml(sourceWin.document);
 
   assert.equal(captured.text, expected.html, "one-liner and readable source must agree");
+});
+
+test("the bookmarklet scrolls down and puts the reader back where they were", async () => {
+  const sources = await bookmarkletSources();
+
+  const dom = makeDom();
+  const win = dom.window;
+  const navigations = captureNavigations(win);
+  const positions = stubScroll(win, 4000);
+
+  win.eval(sources["bm-app"]);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+
+  assert.ok(navigations.length === 1, "should have navigated once");
+  assert.ok(positions.length > 1, "the page should have been scrolled: " + positions.join(","));
+  assert.ok(
+    Math.max(...positions) > 0,
+    "the page should have been scrolled down: " + positions.join(",")
+  );
+  assert.equal(
+    positions[positions.length - 1],
+    0,
+    "the reader should be put back at the top: " + positions.join(",")
+  );
 });

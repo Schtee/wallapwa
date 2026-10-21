@@ -20,6 +20,12 @@
 
   const BUTTON_ID = "__readabilityShareBtn";
 
+  /* Scroll through the page so that lazy images and infinite scroll have a
+     chance to load, then put the reader back where they were. */
+  const SCROLL_HOPS = 20;
+  const SCROLL_DELAY = 40;
+  const SCROLL_SETTLE = 60;
+
   /* Encoded characters of payload we are willing to put in the query string.
      8000 keeps the whole request line under nginx's default 8k
      large_client_header_buffers and Node's 16k maxHeaderSize. */
@@ -126,6 +132,34 @@
     }
   }
 
+  /* Scroll to the bottom in steps, so lazy content loads, then restore the
+     position the reader was at before we started. */
+  function scrollThrough(doc, done) {
+    const D = doc || document;
+    const win = D.defaultView || global;
+    const startX = win.scrollX;
+    const startY = win.scrollY;
+    const step = Math.max(200, win.innerHeight || 600);
+    let hops = 0;
+
+    function hop() {
+      const scroller = D.scrollingElement || D.documentElement;
+      const height = scroller ? scroller.scrollHeight : 0;
+      const y = win.scrollY;
+
+      if (hops++ < SCROLL_HOPS && y + (win.innerHeight || 0) < height) {
+        win.scrollTo(startX, y + step);
+        setTimeout(hop, SCROLL_DELAY);
+        return;
+      }
+
+      win.scrollTo(startX, startY);
+      setTimeout(done, SCROLL_SETTLE);
+    }
+
+    hop();
+  }
+
   function buildShareableHtml(doc) {
     const D = doc || document;
     const clone = D.documentElement.cloneNode(true);
@@ -179,9 +213,11 @@
   }
 
   function openInApp(doc, appUrl, intent) {
-    const payload = buildShareableHtml(doc);
-    navigateTo(doc, buildAppUrl(payload, appUrl, intent));
-    return payload;
+    const D = doc || document;
+    scrollThrough(D, function () {
+      const payload = buildShareableHtml(D);
+      navigateTo(D, buildAppUrl(payload, appUrl, intent));
+    });
   }
 
   /* Opens the native share sheet. Needs a real user gesture, so the caller
@@ -202,20 +238,22 @@
       "color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.3);cursor:pointer";
 
     button.addEventListener("click", function () {
-      const payload = buildShareableHtml(D);
+      scrollThrough(D, function () {
+        const payload = buildShareableHtml(D);
 
-      if (!win.navigator || !win.navigator.share) {
-        navigateTo(D, buildAppUrl(payload, appUrl, intent, true));
-        return;
-      }
-
-      win.navigator
-        .share({ title: payload.title, text: payload.html, url: payload.url })
-        .catch(function (err) {
-          /* AbortError means the user closed the sheet, not a failure. */
-          if (err && err.name === "AbortError") return;
+        if (!win.navigator || !win.navigator.share) {
           navigateTo(D, buildAppUrl(payload, appUrl, intent, true));
-        });
+          return;
+        }
+
+        win.navigator
+          .share({ title: payload.title, text: payload.html, url: payload.url })
+          .catch(function (err) {
+            /* AbortError means the user closed the sheet, not a failure. */
+            if (err && err.name === "AbortError") return;
+            navigateTo(D, buildAppUrl(payload, appUrl, intent, true));
+          });
+      });
     });
 
     (D.body || D.documentElement).appendChild(button);
@@ -244,14 +282,19 @@
     'var al=CL.querySelectorAll("*");' +
     "for(var e=0;e<al.length;e++){var at=al[e].attributes;for(var m=at.length-1;m>=0;m--){var nm=at[m].name.toLowerCase();" +
     'if(nm.indexOf("on")===0||((nm==="href"||nm==="src"||nm==="action"||nm==="xlink:href")&&/^\\s*javascript:/i.test(at[m].value))){al[e].removeAttribute(at[m].name)}}}' +
-    'var DT="";try{if(D.doctype){DT=new XMLSerializer().serializeToString(D.doctype)+"\\n"}}catch(e){DT=D.doctype?"<!DOCTYPE html>\\n":""}return DT+CL.outerHTML}';
+    'var DT="";try{if(D.doctype){DT=new XMLSerializer().serializeToString(D.doctype)+"\\n"}}catch(e){DT=D.doctype?"<!DOCTYPE html>\\n":""}return DT+CL.outerHTML}' +
+    "function Y(cb){var w=D.defaultView||window,sx=w.scrollX,sy=w.scrollY,st=Math.max(200,w.innerHeight||600),n=0;" +
+    "function hp(){var sc=D.scrollingElement||D.documentElement,h=sc?sc.scrollHeight:0,y=w.scrollY;" +
+    "if(n++<20&&y+(w.innerHeight||0)<h){w.scrollTo(sx,y+st);setTimeout(hp,40);return}" +
+    "w.scrollTo(sx,sy);setTimeout(cb,60)}hp()}";
 
   const APP_BODY =
     "(function(){var APP=__APP__,IN=__INTENT__,D=document;" +
     COLLECT +
+    "Y(function(){" +
     'var h=U(),u=D.location.href,t=D.title||u,e=encodeURIComponent(h),QI=IN?"&i="+encodeURIComponent(IN):"";' +
     'var r=APP+(e.length>8000?"?url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t)+QI+"#text="+e:"?text="+e+"&url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t)+QI);' +
-    'var a=D.createElement("a");a.href=r;a.style.display="none";(D.body||D.documentElement).appendChild(a);a.click();a.remove()})();';
+    'var a=D.createElement("a");a.href=r;a.style.display="none";(D.body||D.documentElement).appendChild(a);a.click();a.remove()})})();';
 
   const SHARE_BODY =
     "(function(){var APP=__APP__,IN=__INTENT__,D=document;" +
@@ -262,8 +305,9 @@
     'if(D.getElementById("__readabilityShareBtn"))return;' +
     'var b=D.createElement("button");b.id="__readabilityShareBtn";b.type="button";b.textContent="Share clean HTML";' +
     'b.style.cssText="position:fixed;z-index:2147483647;right:8px;bottom:8px;padding:10px 14px;font:600 14px system-ui;border:0;border-radius:999px;background:#232946;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.3);cursor:pointer";' +
-    'b.addEventListener("click",function(){var h=U(),u=D.location.href;if(!navigator.share){G();return}' +
-    'navigator.share({title:D.title||u,text:h,url:u}).catch(function(e){if(e&&e.name==="AbortError")return;G()})});' +
+    "b.addEventListener(\"click\",function(){Y(function(){" +
+    'var h=U(),u=D.location.href;if(!navigator.share){G();return}' +
+    'navigator.share({title:D.title||u,text:h,url:u}).catch(function(e){if(e&&e.name==="AbortError")return;G()})})});' +
     "(D.body||D.documentElement).appendChild(b)})();";
 
   const DIAG_BODY =
