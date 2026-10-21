@@ -1,0 +1,79 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+
+const ROOT = path.join(__dirname, "..");
+
+function loadAppGlobals() {
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+    runScripts: "outside-only",
+    url: "https://readshare.example/",
+  });
+  const { window } = dom;
+
+  for (const file of ["vendor/Readability-readerable.js", "vendor/Readability.js", "src/extract.js"]) {
+    window.eval(fs.readFileSync(path.join(ROOT, file), "utf8"));
+  }
+  return window;
+}
+
+function fixture(name) {
+  return fs.readFileSync(path.join(__dirname, "fixtures", name), "utf8");
+}
+
+test("extracts title, byline and article body from a cluttered page", () => {
+  const window = loadAppGlobals();
+  const article = window.Extract.extract(fixture("article.html"), {});
+
+  assert.equal(article.title, "The Quiet Power of Boring Code");
+  assert.ok(article.byline, "expected a byline");
+  assert.ok(article.content.includes("Boring code wins"), "expected article body HTML");
+  assert.ok(article.content.startsWith("<div") || article.content.includes("<p>"));
+  assert.ok(article.length > 200, "expected a substantial text length");
+});
+
+test("strips scripts, ads and comments from the output", () => {
+  const window = loadAppGlobals();
+  const article = window.Extract.extract(fixture("article.html"), {});
+
+  assert.ok(!article.content.includes("trackUser"), "script body must be gone");
+  assert.ok(!article.content.includes("Buy our stuff"), "sidebar ad must be gone");
+  assert.ok(!article.content.includes("24 Comments"), "comments must be gone");
+  assert.ok(!article.content.toLowerCase().includes("<script"), "no script tags");
+});
+
+test("resolves relative links against the provided source URL", () => {
+  const window = loadAppGlobals();
+  const html =
+    "<article><p>Hello there, this is a real article body with enough words to be " +
+    "considered readable by the algorithm. Please read <a href='/more'>more</a> about it " +
+    "and then continue on with the rest of the paragraph so it clears the minimum length.</p>" +
+    "<p>Second paragraph keeps the content comfortably above the threshold and adds " +
+    "plenty of ordinary prose that the extractor will keep intact.</p></article>";
+  const article = window.Extract.extract(html, {
+    sourceUrl: "https://example.com/posts/first",
+  });
+
+  assert.ok(
+    article.content.includes("https://example.com/more"),
+    "relative link should be absolutized against the source URL"
+  );
+});
+
+test("throws NOT_READERABLE for pages without an article", () => {
+  const window = loadAppGlobals();
+  assert.throws(
+    () => window.Extract.extract(fixture("garbage.html"), {}),
+    (err) => err.code === "NOT_READERABLE"
+  );
+});
+
+test("throws NO_INPUT for empty or non-string input", () => {
+  const window = loadAppGlobals();
+  assert.throws(() => window.Extract.extract("", {}), (err) => err.code === "NO_INPUT");
+  assert.throws(() => window.Extract.extract(null, {}), (err) => err.code === "NO_INPUT");
+});

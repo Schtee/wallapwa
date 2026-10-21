@@ -1,0 +1,14 @@
+{
+  "name": "readability-share-pwa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A PWA share target that runs a readability pass on shared HTML and re-shares the clean article.",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  }
+}

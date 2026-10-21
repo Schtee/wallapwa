@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#232946" />
+    <title>Readability Share</title>
+    <meta
+      name="description"
+      content="Turn a page's rendered HTML into a clean article and save it to wallabag."
+    />
+    <link rel="icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="app__header">
+        <img class="app__logo" src="icons/icon-192.png" alt="" width="32" height="32" />
+        <h1 class="app__title">Readability Share</h1>
+        <button id="open-settings" class="btn btn--ghost btn--small" type="button">Settings</button>
+      </header>
+
+      <section id="settings" class="settings" hidden>
+        <h2 class="settings__heading">wallabag</h2>
+        <div class="field">
+          <label for="wb-base">Instance URL</label>
+          <input id="wb-base" type="url" spellcheck="false" placeholder="https://wallabag.example" />
+        </div>
+        <div class="field">
+          <label for="wb-client-id">Client ID</label>
+          <input id="wb-client-id" type="text" spellcheck="false" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="wb-client-secret">Client secret</label>
+          <input id="wb-client-secret" type="password" spellcheck="false" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="wb-username">Username</label>
+          <input id="wb-username" type="text" spellcheck="false" autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="wb-password">Password</label>
+          <input id="wb-password" type="password" spellcheck="false" autocomplete="current-password" />
+        </div>
+        <div class="field">
+          <label for="wb-tags">Tags <span class="muted">(comma separated, optional)</span></label>
+          <input id="wb-tags" type="text" spellcheck="false" />
+        </div>
+        <div class="field field--check">
+          <label for="wb-auto">
+            <input id="wb-auto" type="checkbox" />
+            <span>
+              Save automatically and return to the original page
+              <span class="muted">
+                — the bookmarklet needs no further taps. Errors keep you on this page.
+              </span>
+            </span>
+          </label>
+        </div>
+        <p class="muted settings__hint">
+          Create a client at <code>/developer/client/create</code> on your instance. Everything
+          here is kept in this browser's localStorage and never leaves it except as the API
+          request.
+        </p>
+        <div class="actions actions--tight">
+          <button id="save-settings" class="btn btn--primary" type="button">Save settings</button>
+          <button id="cancel-settings" class="btn" type="button">Cancel</button>
+          <button id="forget-settings" class="btn btn--ghost" type="button">Forget</button>
+        </div>
+      </section>
+
+      <section id="empty" class="empty">
+        <h2 class="empty__heading">Send me a page's HTML</h2>
+        <p>
+          Use the <strong>Readability Share</strong> bookmarklet on any page. It grabs the
+          <em>rendered</em> DOM &mdash; so JavaScript-heavy pages and pages behind a captcha work
+          too &mdash; and opens it here.
+        </p>
+        <details class="empty__details">
+          <summary>Or paste HTML directly</summary>
+          <textarea
+            id="paste"
+            class="paste"
+            rows="8"
+            spellcheck="false"
+            placeholder="&lt;html&gt;…"
+          ></textarea>
+          <div class="actions actions--tight">
+            <button id="extract-pasted" class="btn btn--primary" type="button">Extract</button>
+          </div>
+        </details>
+      </section>
+
+      <article id="preview" class="preview" hidden>
+        <header class="preview__meta">
+          <h2 id="preview-title" class="preview__title"></h2>
+          <p id="preview-byline" class="preview__byline"></p>
+          <p id="preview-source" class="preview__source"></p>
+        </header>
+        <div id="preview-content" class="preview__content"></div>
+      </article>
+
+      <noscript>
+        <p class="status status--error">This page needs JavaScript to extract and save articles.</p>
+      </noscript>
+    </main>
+
+    <div id="dock" class="dock is-empty">
+      <div class="dock__inner">
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <div id="actions" class="actions" hidden>
+          <button
+            id="save-wallabag"
+            class="btn btn--primary"
+            type="button"
+            title="Save to wallabag"
+            aria-label="Save to wallabag"
+          >
+            Save
+          </button>
+          <button
+            id="share"
+            class="btn"
+            type="button"
+            title="Share article"
+            aria-label="Share article"
+          >
+            Share
+          </button>
+          <button
+            id="copy"
+            class="btn"
+            type="button"
+            title="Copy HTML"
+            aria-label="Copy the article HTML"
+          >
+            Copy
+          </button>
+          <button
+            id="reset"
+            class="btn btn--ghost"
+            type="button"
+            title="Start over"
+            aria-label="Start over"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script src="vendor/Readability-readerable.js"></script>
+    <script src="vendor/Readability.js"></script>
+    <script src="src/extract.js"></script>
+    <script src="src/preview.js"></script>
+    <script src="src/wallabag.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

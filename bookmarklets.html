@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Readability Share &mdash; bookmarklets</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      .bm-list {
+        list-style: none;
+        margin: 1.5rem 0 0;
+        padding: 0;
+        display: grid;
+        gap: 0.75rem;
+      }
+
+      .bm-card {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1rem 1.1rem;
+        background: #fbfbfe;
+      }
+
+      .bm-card h2 {
+        margin: 0 0 0.35rem;
+        font-size: 1.05rem;
+      }
+
+      .bm-card p {
+        margin: 0 0 0.75rem;
+        font-size: 0.93rem;
+        color: var(--muted);
+      }
+
+      .bm-link {
+        display: inline-block;
+        padding: 0.55rem 0.95rem;
+        border-radius: 999px;
+        background: var(--accent);
+        color: var(--accent-fg);
+        font-weight: 600;
+        text-decoration: none;
+        font-size: 0.95rem;
+      }
+
+      .bm-link:hover {
+        background: #1a2038;
+      }
+
+      .bm-link--alt {
+        background: #f0f1f7;
+        color: var(--fg);
+        border: 1px solid var(--border);
+      }
+
+      .bm-link--alt:hover {
+        background: #e7e9f2;
+      }
+
+      .bm-config {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        align-items: center;
+        margin: 1.25rem 0 0;
+      }
+
+      .bm-config input {
+        flex: 1 1 18rem;
+        padding: 0.6rem 0.75rem;
+        font: inherit;
+        font-size: 0.95rem;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+      }
+
+      .bm-source {
+        margin: 0.75rem 0 0;
+        padding: 0.7rem 0.8rem;
+        background: #f2f3f9;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.72rem;
+        line-height: 1.45;
+        white-space: pre-wrap;
+        word-break: break-all;
+        max-height: 11rem;
+        overflow: auto;
+        display: none;
+      }
+
+      .bm-source.is-visible {
+        display: block;
+      }
+
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 0.88em;
+        background: #eef0f7;
+        padding: 0.1rem 0.35rem;
+        border-radius: 5px;
+      }
+
+      ol {
+        padding-left: 1.2rem;
+      }
+
+      ol li {
+        margin-bottom: 0.4rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <header class="app__header">
+        <img class="app__logo" src="icons/icon-192.png" alt="" width="32" height="32" />
+        <h1 class="app__title">Readability Share &mdash; bookmarklets</h1>
+      </header>
+
+      <section class="empty">
+        <h2 class="empty__heading">Install a bookmarklet</h2>
+        <p>
+          Tap a link below to run it right now, or drag it into your bookmarks bar (or copy the
+          link and paste it into a new bookmark).
+        </p>
+        <ol>
+          <li>
+            <strong>Android Chrome:</strong> long-press the link &rarr; <em>Copy link address</em>,
+            then &rarr; &hellip; &rarr; Bookmarks &rarr; add a bookmark and paste the
+            <code>javascript:</code> URL. Or build it in Chrome desktop and let bookmarks sync.
+          </li>
+          <li><strong>Desktop Chrome:</strong> drag the link straight to the bookmarks bar.</li>
+        </ol>
+
+        <div class="bm-config">
+          <label for="app-url"><strong>Page URL</strong></label>
+          <input id="app-url" type="url" spellcheck="false" />
+          <button id="apply" class="btn" type="button">Update links</button>
+        </div>
+        <p class="muted" style="margin-top: 0.6rem">
+          Where your Readability Share page is hosted. The default is a placeholder &mdash; set it
+          before saving the bookmarklets.
+        </p>
+      </section>
+
+      <ul class="bm-list">
+        <li class="bm-card">
+          <h2>1. Send to Readability Share <span class="muted">(recommended)</span></h2>
+          <p>
+            Grabs the page's <em>rendered</em> HTML &mdash; live form values, shadow DOM content
+            and the doctype included &mdash; and opens it in the app, where you can save it to
+            wallabag. Large pages move the payload into the URL fragment.
+          </p>
+          <a class="bm-link" id="bm-app" href="#">Run it now</a>
+          <pre class="bm-source" id="src-app"></pre>
+        </li>
+
+        <li class="bm-card">
+          <h2>2. Share clean HTML <span class="muted">(to another app)</span></h2>
+          <p>
+            Injects a small floating button into the current page. Tapping it opens the native
+            share sheet with the rendered HTML, for handing it to some other app. If the browser
+            refuses to open the sheet, it opens the app instead.
+          </p>
+          <a class="bm-link bm-link--alt" id="bm-share" href="#">Run it now</a>
+          <pre class="bm-source" id="src-share"></pre>
+        </li>
+
+        <li class="bm-card">
+          <h2>3. Diagnose <span class="muted">(why the sheet won't open)</span></h2>
+          <p>
+            Reports secure context, <code>navigator.share</code> availability, user activation,
+            tab visibility and whether the page's Permissions-Policy allows
+            <code>web-share</code>.
+          </p>
+          <a class="bm-link bm-link--alt" id="bm-diag" href="#">Run it now</a>
+          <pre class="bm-source" id="src-diag"></pre>
+        </li>
+      </ul>
+
+      <section class="empty">
+        <details class="empty__details">
+          <summary>How it works</summary>
+          <p class="muted">
+            The app is a plain static page. Bookmarklet&nbsp;1 hands it the DOM by navigating to
+            it, which needs no user activation, no permission policy and no visible tab &mdash; and
+            a navigation is never subject to CORS.
+          </p>
+          <p class="muted">
+            Bookmarklet&nbsp;2 opens the native share sheet, which <em>does</em> require a real
+            user gesture, which is why it injects a button rather than sharing directly.
+          </p>
+          <p class="muted">
+            The source of truth is <code>bookmarklet.js</code>.
+            <code>test/bookmarklet.test.js</code> runs the generated one-liners and the functions
+            there side by side and asserts they produce identical payloads.
+          </p>
+        </details>
+      </section>
+    </main>
+
+    <script src="bookmarklet.js"></script>
+    <script>
+      (function () {
+        var bm = window.ReadabilityShareBookmarks;
+        var input = document.getElementById("app-url");
+
+        function render() {
+          var sources = bm.sources(input.value.trim() || bm.APP_URL);
+          Object.keys(sources).forEach(function (key) {
+            var link = document.getElementById("bm-" + key);
+            var code = document.getElementById("src-" + key);
+            if (link) link.setAttribute("href", sources[key]);
+            if (code) {
+              code.textContent = sources[key];
+              code.classList.add("is-visible");
+            }
+          });
+        }
+
+        input.value = bm.APP_URL;
+        document.getElementById("apply").addEventListener("click", render);
+        input.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") render();
+        });
+        render();
+      })();
+    </script>
+  </body>
+</html>
