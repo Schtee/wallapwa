@@ -51,7 +51,7 @@ async function bookmarkletSources() {
   await new Promise((resolve) => setTimeout(resolve, 50));
 
   const out = {};
-  for (const id of ["bm-app", "bm-share", "bm-diag"]) {
+  for (const id of ["bm-app", "bm-app-wallabag", "bm-share", "bm-diag"]) {
     const link = dom.window.document.getElementById(id);
     assert.ok(link, id + " link should exist in bookmarklets.html");
     const href = link.getAttribute("href");
@@ -174,7 +174,7 @@ test("a refused share falls back to navigating straight into the app", async () 
   const sourceWin = sourceDom.window;
   const bm = loadReadableSource(sourceWin);
   const payload = bm.buildShareableHtml(sourceWin.document);
-  const expected = bm.buildAppUrl(payload, bm.APP_URL, true);
+  const expected = bm.buildAppUrl(payload, bm.APP_URL, "", true);
 
   assert.equal(navigations[0], expected, "fallback URL must match the readable source");
   assert.ok(navigations[0].includes("fallback=1"), "fallback should be flagged");
@@ -203,12 +203,12 @@ test("small payloads ride in the query string and large ones in the fragment", (
   const bm = loadReadableSource(win);
   const payload = bm.buildShareableHtml(win.document);
 
-  const small = bm.buildAppUrl(payload, "https://app.example/");
+  const small = bm.buildAppUrl(payload, "https://app.example/", "");
   assert.ok(small.startsWith("https://app.example/?text="));
   assert.ok(!small.includes("#"));
 
   payload.html = "x".repeat(200000);
-  const large = bm.buildAppUrl(payload, "https://app.example/");
+  const large = bm.buildAppUrl(payload, "https://app.example/", "");
   assert.ok(large.includes("#text="), "large payloads should use the fragment");
   assert.ok(large.includes("url="), "the page URL should still be sent");
 });
@@ -243,7 +243,7 @@ test("the app bookmarklet navigates to the page with the payload attached", asyn
   const sourceWin = sourceDom.window;
   const bm = loadReadableSource(sourceWin);
   const payload = bm.buildShareableHtml(sourceWin.document);
-  assert.equal(navigations[0], bm.buildAppUrl(payload, bm.APP_URL), "must match the readable source");
+  assert.equal(navigations[0], bm.buildAppUrl(payload, bm.APP_URL, ""), "must match the readable source");
 });
 
 test("the deep-link bookmarklet targets the app with the HTML in the query string", async () => {
@@ -260,4 +260,33 @@ test("the diagnostic bookmarklet reports activation, visibility and policy state
   assert.ok(src.includes("visibilityState"), "should report tab visibility");
   assert.ok(src.includes("permissionsPolicy"), "should report the web-share policy");
   assert.ok(src.includes("navigator.share"), "should probe the share API");
+});
+
+test("the intent is carried in the URL when one is given", async () => {
+  const sources = await bookmarkletSources();
+
+  const withIntent = makeDom();
+  const win = withIntent.window;
+  const navigations = captureNavigations(win);
+  win.eval(sources["bm-app-wallabag"]);
+  assert.equal(navigations.length, 1, "should have navigated once");
+  assert.ok(
+    navigations[0].includes("i=wallabag"),
+    "the intent should be in the URL: " + navigations[0].slice(0, 120)
+  );
+
+  const without = makeDom();
+  const win2 = without.window;
+  const nav2 = captureNavigations(win2);
+  win2.eval(sources["bm-app"]);
+  assert.ok(!nav2[0].includes("i=wallabag"), "no intent should mean no i parameter");
+
+  const win3 = makeDom().window;
+  const bm = loadReadableSource(win3);
+  assert.ok(
+    bm.buildAppUrl(bm.buildShareableHtml(win3.document), "https://app.example/", "wallabag").includes(
+      "i=wallabag"
+    ),
+    "the readable source should agree"
+  );
 });

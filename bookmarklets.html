@@ -150,15 +150,26 @@
           <h2>1. Send to Readability Share <span class="muted">(recommended)</span></h2>
           <p>
             Grabs the page's <em>rendered</em> HTML &mdash; live form values, shadow DOM content
-            and the doctype included &mdash; and opens it in the app, where you can save it to
-            wallabag. Large pages move the payload into the URL fragment.
+            and the doctype included &mdash; and opens it in the app, where you can read it and
+            save it to wallabag.
           </p>
           <a class="bm-link" id="bm-app" href="#">Run it now</a>
           <pre class="bm-source" id="src-app"></pre>
         </li>
 
         <li class="bm-card">
-          <h2>2. Share clean HTML <span class="muted">(to another app)</span></h2>
+          <h2>2. Send and save to wallabag <span class="muted">(no further taps)</span></h2>
+          <p>
+            The same, but the URL carries <code>i=wallabag</code>, so the app saves the article
+            and returns you to the page on its own. Use this one when you already know you want
+            it saved.
+          </p>
+          <a class="bm-link" id="bm-app-wallabag" href="#">Run it now</a>
+          <pre class="bm-source" id="src-app-wallabag"></pre>
+        </li>
+
+        <li class="bm-card">
+          <h2>3. Share clean HTML <span class="muted">(to another app)</span></h2>
           <p>
             Injects a small floating button into the current page. Tapping it opens the native
             share sheet with the rendered HTML, for handing it to some other app. If the browser
@@ -169,7 +180,7 @@
         </li>
 
         <li class="bm-card">
-          <h2>3. Diagnose <span class="muted">(why the sheet won't open)</span></h2>
+          <h2>4. Diagnose <span class="muted">(why the sheet won't open)</span></h2>
           <p>
             Reports secure context, <code>navigator.share</code> availability, user activation,
             tab visibility and whether the page's Permissions-Policy allows
@@ -208,13 +219,22 @@
         var input = document.getElementById("app-url");
 
         function render() {
-          var sources = bm.sources(input.value.trim() || bm.APP_URL);
-          Object.keys(sources).forEach(function (key) {
+          var app = input.value.trim() || bm.APP_URL;
+          var plain = bm.sources(app, "");
+          var wallabag = bm.sources(app, "wallabag");
+          var all = {
+            app: plain.app,
+            "app-wallabag": wallabag.app,
+            share: plain.share,
+            diag: plain.diag,
+          };
+
+          Object.keys(all).forEach(function (key) {
             var link = document.getElementById("bm-" + key);
             var code = document.getElementById("src-" + key);
-            if (link) link.setAttribute("href", sources[key]);
+            if (link) link.setAttribute("href", all[key]);
             if (code) {
-              code.textContent = sources[key];
+              code.textContent = all[key];
               code.classList.add("is-visible");
             }
           });

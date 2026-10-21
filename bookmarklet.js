@@ -99,19 +99,20 @@
     return { html: doctype + clone.outerHTML, title: D.title || url, url: url };
   }
 
-  function buildAppUrl(payload, appUrl, fallback) {
+  function buildAppUrl(payload, appUrl, intent, fallback) {
     const base = appUrl || APP_URL;
     const encoded = encodeURIComponent(payload.html);
     const u = encodeURIComponent(payload.url);
     const t = encodeURIComponent(payload.title);
+    const i = intent ? "&i=" + encodeURIComponent(intent) : "";
     const flag = fallback ? "&fallback=1" : "";
 
     /* Past the threshold the payload moves into the fragment, which never
        reaches the server and so dodges request-line length limits. */
     if (encoded.length > MAX_QUERY_PAYLOAD) {
-      return base + "?url=" + u + "&title=" + t + flag + "#text=" + encoded;
+      return base + "?url=" + u + "&title=" + t + i + flag + "#text=" + encoded;
     }
-    return base + "?text=" + encoded + "&url=" + u + "&title=" + t + flag;
+    return base + "?text=" + encoded + "&url=" + u + "&title=" + t + i + flag;
   }
 
   /* Navigating is the reliable way to hand the page over: no activation, no
@@ -126,15 +127,15 @@
     link.remove();
   }
 
-  function openInApp(doc, appUrl) {
+  function openInApp(doc, appUrl, intent) {
     const payload = buildShareableHtml(doc);
-    navigateTo(doc, buildAppUrl(payload, appUrl));
+    navigateTo(doc, buildAppUrl(payload, appUrl, intent));
     return payload;
   }
 
   /* Opens the native share sheet. Needs a real user gesture, so the caller
      must be a click handler. */
-  function injectShareButton(doc, appUrl) {
+  function injectShareButton(doc, appUrl, intent) {
     const D = doc || document;
     const existing = D.getElementById(BUTTON_ID);
     if (existing) return existing;
@@ -153,7 +154,7 @@
       const payload = buildShareableHtml(D);
 
       if (!win.navigator || !win.navigator.share) {
-        navigateTo(D, buildAppUrl(payload, appUrl, true));
+        navigateTo(D, buildAppUrl(payload, appUrl, intent, true));
         return;
       }
 
@@ -162,7 +163,7 @@
         .catch(function (err) {
           /* AbortError means the user closed the sheet, not a failure. */
           if (err && err.name === "AbortError") return;
-          navigateTo(D, buildAppUrl(payload, appUrl, true));
+          navigateTo(D, buildAppUrl(payload, appUrl, intent, true));
         });
     });
 
@@ -186,17 +187,17 @@
     'var DT="";try{if(D.doctype){DT=new XMLSerializer().serializeToString(D.doctype)+"\\n"}}catch(e){DT=D.doctype?"<!DOCTYPE html>\\n":""}return DT+CL.outerHTML}';
 
   const APP_BODY =
-    "(function(){var APP=__APP__,D=document;" +
+    "(function(){var APP=__APP__,IN=__INTENT__,D=document;" +
     COLLECT +
-    'var h=U(),u=D.location.href,t=D.title||u,e=encodeURIComponent(h);' +
-    'var r=APP+(e.length>8000?"?url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t)+"#text="+e:"?text="+e+"&url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t));' +
+    'var h=U(),u=D.location.href,t=D.title||u,e=encodeURIComponent(h),QI=IN?"&i="+encodeURIComponent(IN):"";' +
+    'var r=APP+(e.length>8000?"?url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t)+QI+"#text="+e:"?text="+e+"&url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t)+QI);' +
     'var a=D.createElement("a");a.href=r;a.style.display="none";(D.body||D.documentElement).appendChild(a);a.click();a.remove()})();';
 
   const SHARE_BODY =
-    "(function(){var APP=__APP__,D=document;" +
+    "(function(){var APP=__APP__,IN=__INTENT__,D=document;" +
     COLLECT +
-    'function G(){var h=U(),u=D.location.href,t=D.title||u,e=encodeURIComponent(h);' +
-    'var r=APP+(e.length>8000?"?url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t)+"&fallback=1#text="+e:"?text="+e+"&url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t)+"&fallback=1");' +
+    'function G(){var h=U(),u=D.location.href,t=D.title||u,e=encodeURIComponent(h),QI=IN?"&i="+encodeURIComponent(IN):"";' +
+    'var r=APP+(e.length>8000?"?url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t)+QI+"&fallback=1#text="+e:"?text="+e+"&url="+encodeURIComponent(u)+"&title="+encodeURIComponent(t)+QI+"&fallback=1");' +
     'var a=D.createElement("a");a.href=r;a.style.display="none";(D.body||D.documentElement).appendChild(a);a.click();a.remove()}' +
     'if(D.getElementById("__readabilityShareBtn"))return;' +
     'var b=D.createElement("button");b.id="__readabilityShareBtn";b.type="button";b.textContent="Share clean HTML";' +
@@ -219,11 +220,16 @@
     'else{o.push("navigator.share is undefined (insecure context?)")}' +
     'setTimeout(function(){alert(o.join("\\n"))},1500)})();';
 
-  function sources(appUrl) {
+  function sources(appUrl, intent) {
     const app = JSON.stringify(appUrl || APP_URL);
+    const target = JSON.stringify(intent || "");
     return {
-      app: "javascript:" + APP_BODY.split("__APP__").join(app),
-      share: "javascript:" + SHARE_BODY.split("__APP__").join(app),
+      app:
+        "javascript:" +
+        APP_BODY.split("__INTENT__").join(target).split("__APP__").join(app),
+      share:
+        "javascript:" +
+        SHARE_BODY.split("__INTENT__").join(target).split("__APP__").join(app),
       diag: "javascript:" + DIAG_BODY,
     };
   }

@@ -33,10 +33,19 @@
     },
   };
 
-  const state = { article: null, rawHtml: null, sourceUrl: null, returnUrl: null, title: null };
+  const state = {
+    article: null,
+    rawHtml: null,
+    sourceUrl: null,
+    returnUrl: null,
+    title: null,
+    intent: null,
+    awaitingSetup: false,
+  };
 
   const AUTO_KEY = "readability-share.autosaved";
   const RETURN_DELAY = 1200;
+  const INTENT_WALLABAG = "wallabag";
 
   function updateDock() {
     const empty = !els.status.textContent && els.actions.hidden;
@@ -106,6 +115,7 @@
       url: params.get("url"),
       title: params.get("title"),
       fallback: params.get("fallback") === "1",
+      intent: params.get("i"),
     };
   }
 
@@ -163,6 +173,12 @@
     Wallabag.saveSettings(settings);
     closeSettings();
     setStatus("Settings saved.", "ok");
+
+    /* Finishing a setup that was blocking the requested intent. */
+    if (state.awaitingSetup) {
+      state.awaitingSetup = false;
+      applyIntent();
+    }
   }
 
   function handleForgetSettings() {
@@ -218,15 +234,19 @@
     }
   }
 
-  async function maybeAutoSave() {
+  /* An explicit intent in the URL always wins. Otherwise the saved
+     preference decides, and defaulting to wallabag when there are no
+     settings at all lets the one-time setup complete the action. */
+  function desiredIntent() {
+    if (state.intent === INTENT_WALLABAG) return INTENT_WALLABAG;
     const settings = Wallabag.loadSettings();
-    if (!settings) {
-      openSettings("Add your wallabag details first.");
-      return;
-    }
-    if (settings.autoSave === false) return;
-    if (alreadyHandled()) return;
+    if (settings && settings.autoSave === false) return "manual";
+    return INTENT_WALLABAG;
+  }
 
+  async function applyIntent() {
+    if (desiredIntent() !== INTENT_WALLABAG) return;
+    if (alreadyHandled()) return;
     await saveToWallabag({ auto: true });
   }
 
@@ -236,6 +256,7 @@
 
     const settings = Wallabag.loadSettings();
     if (!settings) {
+      state.awaitingSetup = true;
       openSettings("Add your wallabag details first.");
       return;
     }
@@ -331,22 +352,31 @@
 
   function init() {
     const params = readShareParams();
+    state.intent = params.intent;
     if (params.title) state.title = params.title;
 
-    if (params.text) {
-      try {
-        extract(params.text, params.url);
-        const needsSetup = !Wallabag.loadSettings();
-        maybeAutoSave();
-        if (params.fallback && !needsSetup) {
-          setStatus("Opened directly - the share sheet was not available.", "info");
-        }
-      } catch (err) {
-        showError(err.message || "Extraction failed.");
-      }
-    } else {
+    if (!params.text) {
       showEmpty();
+      return;
     }
+
+    try {
+      extract(params.text, params.url);
+    } catch (err) {
+      showError(err.message || "Extraction failed.");
+      return;
+    }
+
+    if (!Wallabag.loadSettings()) {
+      state.awaitingSetup = true;
+      openSettings("Add your wallabag details first.");
+      return;
+    }
+
+    if (params.fallback) {
+      setStatus("Opened directly - the share sheet was not available.", "info");
+    }
+    applyIntent();
   }
 
   els.saveWallabag.addEventListener("click", function () {

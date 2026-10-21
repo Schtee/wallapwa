@@ -169,6 +169,115 @@ test("auto-saves and heads back to the original page without any further taps", 
   dom.window.close();
 });
 
+test("i=wallabag saves even when auto-save is switched off", async () => {
+  const posts = [];
+
+  const dom = await loadIndex(
+    indexUrl({ text: fixture("article.html"), i: "wallabag" }),
+    (window) => {
+      window.localStorage.setItem(
+        "readability-share.wallabag.settings",
+        settings({ autoSave: false })
+      );
+      window.fetch = async (url, options) => {
+        if (String(url).includes("/oauth/v2/token")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ access_token: "t", expires_in: 3600 }),
+          };
+        }
+        posts.push(JSON.parse(options.body));
+        return { ok: true, status: 200, json: async () => ({ id: 5 }) };
+      };
+    }
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(posts.length, 1, "an explicit intent should save regardless of the setting");
+  assert.match(
+    dom.window.document.getElementById("status").textContent,
+    /returning to the page/i
+  );
+
+  dom.window.close();
+});
+
+test("without an intent, auto-save off means nothing is saved", async () => {
+  const posts = [];
+
+  const dom = await loadIndex(
+    indexUrl({ text: fixture("article.html") }),
+    (window) => {
+      window.localStorage.setItem(
+        "readability-share.wallabag.settings",
+        settings({ autoSave: false })
+      );
+      window.fetch = async (url, options) => {
+        if (String(url).includes("/oauth/v2/token")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ access_token: "t", expires_in: 3600 }),
+          };
+        }
+        posts.push(JSON.parse(options.body));
+        return { ok: true, status: 200, json: async () => ({ id: 5 }) };
+      };
+    }
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(posts.length, 0, "the current behaviour should be kept when no intent is given");
+  assert.equal(
+    dom.window.document.getElementById("actions").hidden,
+    false,
+    "the action bar should be available"
+  );
+
+  dom.window.close();
+});
+
+test("i=wallabag asks for settings once, then completes the save", async () => {
+  const posts = [];
+
+  const dom = await loadIndex(
+    indexUrl({ text: fixture("article.html"), i: "wallabag" }),
+    (window) => {
+      window.fetch = async (url, options) => {
+        if (String(url).includes("/oauth/v2/token")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ access_token: "t", expires_in: 3600 }),
+          };
+        }
+        posts.push(JSON.parse(options.body));
+        return { ok: true, status: 200, json: async () => ({ id: 5 }) };
+      };
+    }
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  const { document } = dom.window;
+  assert.equal(document.getElementById("settings").hidden, false, "settings should open");
+  assert.equal(posts.length, 0, "nothing should be saved before the settings exist");
+
+  document.getElementById("wb-base").value = "https://wb.example";
+  document.getElementById("wb-client-id").value = "c";
+  document.getElementById("wb-client-secret").value = "s";
+  document.getElementById("wb-username").value = "u";
+  document.getElementById("wb-password").value = "p";
+  document.getElementById("save-settings").dispatchEvent(
+    new dom.window.MouseEvent("click", { bubbles: true })
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  assert.equal(posts.length, 1, "the pending intent should complete once the settings are saved");
+
+  dom.window.close();
+});
+
 test("the settings panel opens and stores credentials in localStorage", async () => {
   const dom = await loadIndex(indexUrl());
   await new Promise((resolve) => setTimeout(resolve, 50));
