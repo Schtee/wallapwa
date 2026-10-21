@@ -256,6 +256,11 @@ body {
   font-weight: 600;
 }
 
+.dock .status[data-kind="error"] {
+  color: var(--error);
+  font-weight: 600;
+}
+
 .dock .actions {
   display: flex;
   flex-wrap: nowrap;

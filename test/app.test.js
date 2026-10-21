@@ -238,6 +238,77 @@ test("without an intent, auto-save off means nothing is saved", async () => {
   dom.window.close();
 });
 
+test("a second attempt at the same article still saves", async () => {
+  const posts = [];
+  const source = "https://source.example/post";
+
+  const save = async () => {
+    const dom = await loadIndex(
+      indexUrl({ text: fixture("article.html"), url: source, i: "wallabag" }),
+      (window) => {
+        window.localStorage.setItem(
+          "readability-share.wallabag.settings",
+          settings({ autoSave: true })
+        );
+        window.fetch = async (url, options) => {
+          if (String(url).includes("/oauth/v2/token")) {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({ access_token: "t", expires_in: 3600 }),
+            };
+          }
+          posts.push(JSON.parse(options.body));
+          return { ok: true, status: 200, json: async () => ({ id: 5 }) };
+        };
+      }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    dom.window.close();
+  };
+
+  await save();
+  await save();
+
+  assert.equal(posts.length, 2, "the same article should be saved again, not skipped");
+});
+
+test("turning the return off leaves the result on screen with a link", async () => {
+  const posts = [];
+
+  const dom = await loadIndex(
+    indexUrl({ text: fixture("article.html"), i: "wallabag" }),
+    (window) => {
+      window.localStorage.setItem(
+        "readability-share.wallabag.settings",
+        settings({ autoSave: true, returnToPage: false })
+      );
+      window.fetch = async (url, options) => {
+        if (String(url).includes("/oauth/v2/token")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ access_token: "t", expires_in: 3600 }),
+          };
+        }
+        posts.push(JSON.parse(options.body));
+        return { ok: true, status: 200, json: async () => ({ id: 9 }) };
+      };
+    }
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  const status = dom.window.document.getElementById("status");
+  assert.match(status.textContent, /Saved to wallabag/);
+  assert.doesNotMatch(status.textContent, /returning to the page/);
+
+  const link = status.querySelector("a");
+  assert.ok(link, "there should be a link to the entry");
+  assert.equal(link.getAttribute("href"), "https://wb.example/view/9");
+
+  dom.window.close();
+});
+
 test("i=wallabag asks for settings once, then completes the save", async () => {
   const posts = [];
 

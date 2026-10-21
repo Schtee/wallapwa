@@ -30,6 +30,7 @@
       password: document.getElementById("wb-password"),
       tags: document.getElementById("wb-tags"),
       autoSave: document.getElementById("wb-auto"),
+      returnToPage: document.getElementById("wb-return"),
     },
   };
 
@@ -139,6 +140,7 @@
     els.fields.password.value = settings.password || "";
     els.fields.tags.value = settings.tags || "";
     els.fields.autoSave.checked = settings.autoSave !== false;
+    els.fields.returnToPage.checked = settings.returnToPage !== false;
   }
 
   function openSettings(message) {
@@ -161,6 +163,7 @@
       password: els.fields.password.value,
       tags: els.fields.tags.value.trim(),
       autoSave: els.fields.autoSave.checked,
+      returnToPage: els.fields.returnToPage.checked,
     };
   }
 
@@ -212,15 +215,41 @@
     }
   }
 
-  function scheduleReturn() {
-    setStatus("Saved to wallabag - returning to the page.", "ok");
+  function scheduleReturn(entry, settings) {
+    const link =
+      entry && entry.id != null
+        ? Wallabag.baseUrl(settings) + "/view/" + entry.id
+        : null;
+
+    if (settings.returnToPage === false) {
+      if (link) setStatusWithLink("Saved to wallabag.", "Open it", link);
+      else setStatus("Saved to wallabag.", "ok");
+      return;
+    }
+
+    if (link) {
+      setStatusWithLink("Saved to wallabag - returning to the page.", "Open it", link);
+    } else {
+      setStatus("Saved to wallabag - returning to the page.", "ok");
+    }
     setTimeout(returnToSource, RETURN_DELAY);
   }
 
-  /* Runs once per source page per tab, so a reload does not re-post. */
+  /* Runs once per source page per tab, so a reload does not re-post. A fresh
+     visit must always post, though, or the second attempt at the same
+     article would silently do nothing. */
   function alreadyHandled() {
     try {
       return sessionStorage.getItem(AUTO_KEY) === (state.returnUrl || "");
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function wasReloaded() {
+    try {
+      const nav = performance.getEntriesByType("navigation")[0];
+      return !!nav && nav.type === "reload";
     } catch (err) {
       return false;
     }
@@ -246,7 +275,7 @@
 
   async function applyIntent() {
     if (desiredIntent() !== INTENT_WALLABAG) return;
-    if (alreadyHandled()) return;
+    if (wasReloaded() && alreadyHandled()) return;
     await saveToWallabag({ auto: true });
   }
 
@@ -279,7 +308,7 @@
 
       if (auto) {
         markHandled();
-        scheduleReturn();
+        scheduleReturn(entry, settings);
         return;
       }
 
