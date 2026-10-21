@@ -149,9 +149,9 @@
         <li class="bm-card">
           <h2>1. Send to Readability Share <span class="muted">(recommended)</span></h2>
           <p>
-            Grabs the page's <em>rendered</em> HTML &mdash; live form values, shadow DOM content
-            and the doctype included &mdash; and opens it in the app, where you can read it and
-            save it to wallabag.
+            Grabs the page's <em>rendered</em> HTML &mdash; shadow DOM content included &mdash;
+            scrolls down so lazy content can load, and opens it in the app. Large pages move the
+            payload into the URL fragment.
           </p>
           <a class="bm-link" id="bm-app" href="#">Run it now</a>
           <pre class="bm-source" id="src-app"></pre>
@@ -169,22 +169,11 @@
         </li>
 
         <li class="bm-card">
-          <h2>3. Share clean HTML <span class="muted">(to another app)</span></h2>
-          <p>
-            Injects a small floating button into the current page. Tapping it opens the native
-            share sheet with the rendered HTML, for handing it to some other app. If the browser
-            refuses to open the sheet, it opens the app instead.
-          </p>
-          <a class="bm-link bm-link--alt" id="bm-share" href="#">Run it now</a>
-          <pre class="bm-source" id="src-share"></pre>
-        </li>
-
-        <li class="bm-card">
-          <h2>4. Diagnose <span class="muted">(why the sheet won't open)</span></h2>
+          <h2>3. Diagnose <span class="muted">(why the share sheet won't open)</span></h2>
           <p>
             Reports secure context, <code>navigator.share</code> availability, user activation,
             tab visibility and whether the page's Permissions-Policy allows
-            <code>web-share</code>.
+            <code>web-share</code>. The app's own <strong>Share</strong> button uses that API.
           </p>
           <a class="bm-link bm-link--alt" id="bm-diag" href="#">Run it now</a>
           <pre class="bm-source" id="src-diag"></pre>
@@ -195,13 +184,13 @@
         <details class="empty__details">
           <summary>How it works</summary>
           <p class="muted">
-            The app is a plain static page. Bookmarklet&nbsp;1 hands it the DOM by navigating to
-            it, which needs no user activation, no permission policy and no visible tab &mdash; and
-            a navigation is never subject to CORS.
+            The app is a plain static page. The bookmarklet hands it the DOM by navigating to it,
+            which needs no user activation, no permission policy and no visible tab &mdash; and a
+            navigation is never subject to CORS.
           </p>
           <p class="muted">
-            Bookmarklet&nbsp;2 opens the native share sheet, which <em>does</em> require a real
-            user gesture, which is why it injects a button rather than sharing directly.
+            The page scrolls to the bottom first, so lazy images and infinite scroll have a chance
+            to load, then puts you back where you were before capturing.
           </p>
           <p class="muted">
             The source of truth is <code>bookmarklet.js</code>.
@@ -225,7 +214,6 @@
           var all = {
             app: plain.app,
             "app-wallabag": wallabag.app,
-            share: plain.share,
             diag: plain.diag,
           };
 

@@ -53,7 +53,7 @@ async function bookmarkletSources() {
   await new Promise((resolve) => setTimeout(resolve, 50));
 
   const out = {};
-  for (const id of ["bm-app", "bm-app-wallabag", "bm-share", "bm-diag"]) {
+  for (const id of ["bm-app", "bm-app-wallabag", "bm-diag"]) {
     const link = dom.window.document.getElementById(id);
     assert.ok(link, id + " link should exist in bookmarklets.html");
     const href = link.getAttribute("href");
@@ -97,124 +97,69 @@ function loadReadableSource(win) {
   return win.ReadabilityShareBookmarks;
 }
 
-test("bookmarklets.html exposes three draggable javascript: links", async () => {
-  const sources = await bookmarkletSources();
-  for (const id of Object.keys(sources)) {
-    assert.ok(sources[id].length > 50, id + " should contain real code");
-  }
-});
-
-test("the injected bookmarklet shares exactly what the readable source builds", async () => {
-  const sources = await bookmarkletSources();
-
-  const oneLinerDom = makeDom();
-  const win = oneLinerDom.window;
-  let shared = null;
-  win.navigator.share = (data) => {
-    shared = data;
-    return Promise.resolve();
-  };
-
-  win.eval(sources["bm-share"]);
-
-  const button = win.document.getElementById("__readabilityShareBtn");
-  assert.ok(button, "the bookmarklet should inject a button");
-  assert.equal(button.tagName, "BUTTON");
-
-  button.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 250));
-  assert.ok(shared, "clicking the button should call navigator.share");
-
-  const sourceDom = makeDom();
-  const sourceWin = sourceDom.window;
-  const bm = loadReadableSource(sourceWin);
-  const expected = bm.buildShareableHtml(sourceWin.document);
-
-  assert.equal(shared.text, expected.html, "one-liner and readable source must agree");
-  assert.equal(shared.url, expected.url);
-  assert.equal(shared.title, expected.title);
-});
-
-test("the shared payload captures rendered state, not just markup", async () => {
-  const sources = await bookmarkletSources();
-  const dom = makeDom();
-  const win = dom.window;
-  let shared = null;
-  win.navigator.share = (data) => {
-    shared = data;
-    return Promise.resolve();
-  };
-
-  win.eval(sources["bm-share"]);
-  win.document
-    .getElementById("__readabilityShareBtn")
-    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 250));
-
-  const text = shared.text;
-  assert.ok(text.startsWith("<!DOCTYPE html>"), "doctype preserved");
-  assert.ok(text.includes('value="typed by the user"'), "typed input value captured");
-  assert.ok(text.includes('type="checkbox" checked'), "checked box captured");
-  assert.ok(/<option value="b" selected/.test(text), "selected option captured");
-  assert.ok(text.includes("a note in a textarea"), "textarea value captured");
-  assert.ok(text.includes("Shadow DOM paragraph"), "shadow DOM inlined");
-  assert.ok(text.includes("<h1>Headline</h1>"), "article markup preserved");
-  assert.ok(!text.includes("__readabilityShareBtn"), "our own button must not be shared");
-});
-
-test("running the bookmarklet twice does not duplicate the button", async () => {
-  const sources = await bookmarkletSources();
-  const dom = makeDom();
-  const win = dom.window;
-  win.navigator.share = () => Promise.resolve();
-
-  win.eval(sources["bm-share"]);
-  win.eval(sources["bm-share"]);
-
-  assert.equal(win.document.querySelectorAll("#__readabilityShareBtn").length, 1);
-});
-
-test("a refused share falls back to navigating straight into the app", async () => {
-  const sources = await bookmarkletSources();
-
-  const dom = makeDom();
+/* Run the app bookmarklet and give back the URL it navigated to. */
+async function runAppBookmarklet(sources, dom, which) {
   const win = dom.window;
   const navigations = captureNavigations(win);
-  win.navigator.share = () => Promise.reject(Object.assign(new Error("Permission denied"), { name: "NotAllowedError" }));
+  win.eval(sources[which || "bm-app"]);
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  return navigations;
+}
 
-  win.eval(sources["bm-share"]);
-  win.document
-    .getElementById("__readabilityShareBtn")
-    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 250));
+function payloadOf(url) {
+  const params = new URLSearchParams(url.split("#")[0].split("?")[1] || "");
+  const hash = url.split("#")[1];
+  if (params.get("text")) return params.get("text");
+  return new URLSearchParams(hash || "").get("text");
+}
 
-  assert.equal(navigations.length, 1, "should have navigated to the app");
+test("bookmarklets.html exposes the app and diagnostic links", async () => {
+  const sources = await bookmarkletSources();
+  assert.ok(sources["bm-app"].length > 50);
+  assert.ok(sources["bm-diag"].length > 50);
+});
+
+test("the app bookmarklet navigates to the page with the payload attached", async () => {
+  const sources = await bookmarkletSources();
+  const navigations = await runAppBookmarklet(sources, makeDom());
+
+  assert.equal(navigations.length, 1, "should have navigated once");
+  assert.ok(navigations[0].startsWith("https://your-app.example/?"), "should target the app");
+  assert.ok(navigations[0].includes("text="), "should carry the HTML");
+});
+
+test("the one-liner and the readable source agree on the payload", async () => {
+  const sources = await bookmarkletSources();
+  const navigations = await runAppBookmarklet(sources, makeDom());
 
   const sourceDom = makeDom();
   const sourceWin = sourceDom.window;
   const bm = loadReadableSource(sourceWin);
   const payload = bm.buildShareableHtml(sourceWin.document);
-  const expected = bm.buildAppUrl(payload, bm.APP_URL, "", true);
 
-  assert.equal(navigations[0], expected, "fallback URL must match the readable source");
-  assert.ok(navigations[0].includes("fallback=1"), "fallback should be flagged");
-  assert.ok(navigations[0].includes("text="), "fallback should carry the HTML");
+  assert.equal(
+    navigations[0],
+    bm.buildAppUrl(payload, bm.APP_URL, ""),
+    "must match the readable source"
+  );
 });
 
-test("a cancelled share does not navigate away", async () => {
+test("the payload keeps shadow DOM content and drops the rest of the page", async () => {
   const sources = await bookmarkletSources();
-  const dom = makeDom();
-  const win = dom.window;
-  const navigations = captureNavigations(win);
-  win.navigator.share = () => Promise.reject(Object.assign(new Error("cancelled"), { name: "AbortError" }));
+  const navigations = await runAppBookmarklet(sources, makeDom());
+  const html = payloadOf(navigations[0]);
 
-  win.eval(sources["bm-share"]);
-  win.document
-    .getElementById("__readabilityShareBtn")
-    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.ok(html.includes("Shadow DOM paragraph"), "shadow DOM should be inlined");
+  assert.ok(html.includes("Body text that is long enough"), "the article should be there");
+});
 
-  assert.equal(navigations.length, 0, "AbortError is a cancellation, not a failure");
+test("form values are not captured", async () => {
+  const sources = await bookmarkletSources();
+  const navigations = await runAppBookmarklet(sources, makeDom());
+  const html = payloadOf(navigations[0]);
+
+  assert.ok(!html.includes("typed by the user"), "typed values should not be captured");
+  assert.ok(!html.includes("a note in a textarea"), "textarea values should not be captured");
 });
 
 test("small payloads ride in the query string and large ones in the fragment", () => {
@@ -246,27 +191,6 @@ test("the query-string threshold stays inside what servers accept", () => {
   );
 });
 
-test("the app bookmarklet navigates to the page with the payload attached", async () => {
-  const sources = await bookmarkletSources();
-
-  const dom = makeDom();
-  const win = dom.window;
-  const navigations = captureNavigations(win);
-
-  win.eval(sources["bm-app"]);
-  await new Promise((resolve) => setTimeout(resolve, 250));
-
-  assert.equal(navigations.length, 1, "should have navigated once");
-  assert.ok(navigations[0].startsWith("https://your-app.example/?"), "should target the app");
-  assert.ok(navigations[0].includes("text="), "should carry the HTML");
-
-  const sourceDom = makeDom();
-  const sourceWin = sourceDom.window;
-  const bm = loadReadableSource(sourceWin);
-  const payload = bm.buildShareableHtml(sourceWin.document);
-  assert.equal(navigations[0], bm.buildAppUrl(payload, bm.APP_URL, ""), "must match the readable source");
-});
-
 test("the deep-link bookmarklet targets the app with the HTML in the query string", async () => {
   const src = (await bookmarkletSources())["bm-app"];
   assert.ok(src.includes("your-app.example"), "should point at the app origin");
@@ -287,10 +211,7 @@ test("the intent is carried in the URL when one is given", async () => {
   const sources = await bookmarkletSources();
 
   const withIntent = makeDom();
-  const win = withIntent.window;
-  const navigations = captureNavigations(win);
-  win.eval(sources["bm-app-wallabag"]);
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  const navigations = await runAppBookmarklet(sources, withIntent, "bm-app-wallabag");
   assert.equal(navigations.length, 1, "should have navigated once");
   assert.ok(
     navigations[0].includes("i=wallabag"),
@@ -298,20 +219,8 @@ test("the intent is carried in the URL when one is given", async () => {
   );
 
   const without = makeDom();
-  const win2 = without.window;
-  const nav2 = captureNavigations(win2);
-  win2.eval(sources["bm-app"]);
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  const nav2 = await runAppBookmarklet(sources, without);
   assert.ok(!nav2[0].includes("i=wallabag"), "no intent should mean no i parameter");
-
-  const win3 = makeDom().window;
-  const bm = loadReadableSource(win3);
-  assert.ok(
-    bm.buildAppUrl(bm.buildShareableHtml(win3.document), "https://app.example/", "wallabag").includes(
-      "i=wallabag"
-    ),
-    "the readable source should agree"
-  );
 });
 
 /* A page with everything we want to keep out of the payload. */
@@ -331,31 +240,15 @@ function noisyDom() {
     { url: "https://source.example/noisy", runScripts: "dangerously" }
   );
 
-  /* jsdom does not implement srcdoc, so fill the frame in directly. */
-  const frame = dom.window.document.querySelector("iframe");
-  frame.contentDocument.body.innerHTML = "<p>content inside a frame</p>";
-
   stubScroll(dom.window);
   return dom;
 }
 
 test("the bookmarklet strips scripts, styles, comments and handlers", async () => {
   const sources = await bookmarkletSources();
-  const dom = noisyDom();
-  const win = dom.window;
+  const navigations = await runAppBookmarklet(sources, noisyDom());
+  const html = payloadOf(navigations[0]);
 
-  let captured = null;
-  win.navigator.share = (data) => {
-    captured = data;
-    return Promise.resolve();
-  };
-  win.eval(sources["bm-share"]);
-  win.document
-    .getElementById("__readabilityShareBtn")
-    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 250));
-
-  const html = captured.text;
   assert.ok(!html.includes("<script"), "scripts should be gone");
   assert.ok(!html.includes("<style"), "styles should be gone");
   assert.ok(!html.includes("a comment"), "comments should be gone");
@@ -364,51 +257,30 @@ test("the bookmarklet strips scripts, styles, comments and handlers", async () =
   assert.ok(html.includes("Body text with a handler"), "the text should remain");
 });
 
-test("the bookmarklet inlines same-origin frame content", async () => {
-  const sources = await bookmarkletSources();
-  const dom = noisyDom();
-  const win = dom.window;
-
-  let captured = null;
-  win.navigator.share = (data) => {
-    captured = data;
-    return Promise.resolve();
-  };
-  win.eval(sources["bm-share"]);
-  win.document
-    .getElementById("__readabilityShareBtn")
-    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 250));
-
-  assert.ok(
-    captured.text.includes("content inside a frame"),
-    "frame content should have been inlined: " + captured.text.slice(0, 300)
-  );
-  assert.ok(!captured.text.includes("<iframe"), "the frame element itself should be gone");
-});
-
 test("the readable source and the one-liner strip the same things", async () => {
   const sources = await bookmarkletSources();
-
-  const oneLinerDom = noisyDom();
-  const win = oneLinerDom.window;
-  let captured = null;
-  win.navigator.share = (data) => {
-    captured = data;
-    return Promise.resolve();
-  };
-  win.eval(sources["bm-share"]);
-  win.document
-    .getElementById("__readabilityShareBtn")
-    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  const navigations = await runAppBookmarklet(sources, noisyDom());
 
   const sourceDom = noisyDom();
   const sourceWin = sourceDom.window;
   const bm = loadReadableSource(sourceWin);
   const expected = bm.buildShareableHtml(sourceWin.document);
 
-  assert.equal(captured.text, expected.html, "one-liner and readable source must agree");
+  assert.equal(payloadOf(navigations[0]), expected.html, "one-liner and readable source must agree");
+});
+
+test("the readable source can capture and navigate on its own", async () => {
+  const dom = makeDom();
+  const win = dom.window;
+  const bm = loadReadableSource(win);
+  const navigations = captureNavigations(win);
+
+  bm.openInApp(win.document, "https://app.example/", "wallabag");
+  await new Promise((resolve) => setTimeout(resolve, 400));
+
+  assert.equal(navigations.length, 1, "should have navigated once");
+  assert.ok(navigations[0].includes("i=wallabag"), "the intent should be in the URL");
+  assert.ok(payloadOf(navigations[0]).includes("Shadow DOM paragraph"), "the article should be there");
 });
 
 test("the bookmarklet scrolls down and puts the reader back where they were", async () => {
