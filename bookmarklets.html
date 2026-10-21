@@ -139,10 +139,7 @@
           <input id="app-url" type="url" spellcheck="false" />
           <button id="apply" class="btn" type="button">Update links</button>
         </div>
-        <p class="muted" style="margin-top: 0.6rem">
-          Where your Readability Share page is hosted. The default is a placeholder &mdash; set it
-          before saving the bookmarklets.
-        </p>
+        <p id="app-url-note" class="muted" style="margin-top: 0.6rem"></p>
       </section>
 
       <ul class="bm-list">
@@ -208,7 +205,7 @@
         var input = document.getElementById("app-url");
 
         function render() {
-          var app = input.value.trim() || bm.APP_URL;
+          var app = bm.normaliseAppUrl(input.value.trim() || bm.APP_URL);
           var plain = bm.sources(app, "");
           var wallabag = bm.sources(app, "wallabag");
           var all = {
@@ -226,6 +223,11 @@
               code.classList.add("is-visible");
             }
           });
+
+          var note = document.getElementById("app-url-note");
+          note.textContent = "The links below will open " + app + " - not your wallabag " +
+            "instance. If the app is served from the same host as wallabag, give it its " +
+            "own subdirectory, for example https://wallabag.example/readability-share/";
         }
 
         input.value = bm.APP_URL;

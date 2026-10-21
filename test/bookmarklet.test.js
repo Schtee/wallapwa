@@ -269,6 +269,37 @@ test("the readable source and the one-liner strip the same things", async () => 
   assert.equal(payloadOf(navigations[0]), expected.html, "one-liner and readable source must agree");
 });
 
+test("the app url keeps the trailing slash a directory needs", async () => {
+  const dom = makeDom();
+  const bm = loadReadableSource(dom.window);
+
+  assert.equal(
+    bm.normaliseAppUrl("https://wallabag.example/readability-share"),
+    "https://wallabag.example/readability-share/",
+    "a directory url should get its slash"
+  );
+  assert.equal(
+    bm.normaliseAppUrl("https://wallabag.example/readability-share/"),
+    "https://wallabag.example/readability-share/",
+    "an url that already has a slash should be left alone"
+  );
+  assert.equal(
+    bm.normaliseAppUrl("https://wallabag.example/app.html"),
+    "https://wallabag.example/app.html",
+    "a file url should not get a slash"
+  );
+
+  const sources = await bookmarkletSources();
+  assert.ok(
+    /var APP="https:\/\/your-app\.example\/"/.test(sources["bm-app"]),
+    "the generated link should point at the app with a trailing slash"
+  );
+  assert.ok(
+    !/var APP="https:\/\/your-app\.example"/.test(sources["bm-app"]),
+    "the app url should never lose its trailing slash"
+  );
+});
+
 test("the readable source can capture and navigate on its own", async () => {
   const dom = makeDom();
   const win = dom.window;

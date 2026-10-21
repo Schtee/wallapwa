@@ -205,8 +205,22 @@
     'else{o.push("navigator.share is undefined (insecure context?)")}' +
     'setTimeout(function(){alert(o.join("\\n"))},1500)})();';
 
+  /* The app is a directory of static files, so its URL needs a trailing
+     slash. Without one the query string lands on the wrong path and the
+     request 404s, or worse, hits the wallabag homepage instead. */
+  function normaliseAppUrl(url) {
+    const raw = String(url || APP_URL).trim();
+    if (!raw) return APP_URL;
+
+    const path = raw.replace(/^https?:\/\/[^/]+/i, "");
+    if (path && !path.endsWith("/") && !/\.[a-z0-9]+$/i.test(path)) {
+      return raw + "/";
+    }
+    return raw;
+  }
+
   function sources(appUrl, intent) {
-    const app = JSON.stringify(appUrl || APP_URL);
+    const app = JSON.stringify(normaliseAppUrl(appUrl));
     const target = JSON.stringify(intent || "");
     return {
       app:
@@ -220,6 +234,7 @@
     APP_URL,
     BUTTON_ID,
     MAX_QUERY_PAYLOAD,
+    normaliseAppUrl,
     buildShareableHtml,
     buildAppUrl,
     navigateTo,
