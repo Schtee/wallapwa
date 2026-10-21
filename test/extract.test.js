@@ -77,3 +77,58 @@ test("throws NO_INPUT for empty or non-string input", () => {
   assert.throws(() => window.Extract.extract("", {}), (err) => err.code === "NO_INPUT");
   assert.throws(() => window.Extract.extract(null, {}), (err) => err.code === "NO_INPUT");
 });
+
+test("keeps content that is hidden behind a collapsed wrapper", () => {
+  const window = loadAppGlobals();
+  const article = window.Extract.extract(fixture("collapsible.html"), {});
+
+  assert.ok(
+    article.content.includes("The real body of the article"),
+    "the hidden article body should have been revealed and kept"
+  );
+});
+
+test("leaves short hidden elements alone so banners stay out", () => {
+  const window = loadAppGlobals();
+  const article = window.Extract.extract(fixture("collapsible.html"), {});
+
+  assert.ok(
+    !article.content.includes("Accept cookies"),
+    "a short hidden banner should not be pulled in"
+  );
+});
+
+test("marks collapsed sections as open", () => {
+  const window = loadAppGlobals();
+  const article = window.Extract.extract(fixture("collapsible.html"), {});
+
+  assert.ok(article.content.includes("<details"), "the details element should survive");
+  assert.ok(
+    /<details[^>]*\bopen\b/.test(article.content),
+    "the details element should be open: " + article.content.slice(0, 200)
+  );
+});
+
+test("the reveal threshold can be tuned", () => {
+  const window = loadAppGlobals();
+  const article = window.Extract.extract(fixture("collapsible.html"), {
+    prepare: { revealMinText: 100000 },
+  });
+
+  assert.ok(
+    !article.content.includes("The real body of the article"),
+    "a high threshold should leave the hidden body hidden"
+  );
+});
+
+test("inline handlers and javascript urls never reach the saved article", () => {
+  const window = loadAppGlobals();
+  const article = window.Extract.extract(fixture("collapsible.html"), {});
+
+  assert.ok(!article.content.includes("onclick"), "inline handlers should be gone");
+  assert.ok(
+    !/href\s*=\s*["']\s*javascript:/i.test(article.content),
+    "javascript urls should be gone"
+  );
+  assert.ok(article.content.includes("A link with a javascript url"), "the text should remain");
+});

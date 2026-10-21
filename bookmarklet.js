@@ -77,6 +77,55 @@
     }
   }
 
+  /* Junk that Readability throws away anyway, but which is expensive to
+     carry through a URL. */
+  function stripNoise(clone) {
+    for (const el of clone.querySelectorAll("script, style")) {
+      el.remove();
+    }
+
+    const walker = clone.ownerDocument.createTreeWalker(clone, 128 /* NodeFilter.SHOW_COMMENT */);
+    const comments = [];
+    while (walker.nextNode()) comments.push(walker.currentNode);
+    for (const comment of comments) comment.remove();
+
+    for (const el of clone.querySelectorAll("*")) {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        if (name.startsWith("on")) {
+          el.removeAttribute(attr.name);
+        } else if (
+          (name === "href" || name === "src" || name === "action" || name === "xlink:href") &&
+          /^\s*javascript:/i.test(attr.value)
+        ) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    }
+  }
+
+  /* Same-origin frames carry content the parent document does not have. */
+  function inlineFrames(doc, clone) {
+    const live = doc.querySelectorAll("iframe");
+    const copies = clone.querySelectorAll("iframe");
+    if (!live.length) return;
+
+    for (let i = 0; i < live.length && i < copies.length; i++) {
+      let inner = null;
+      try {
+        inner = live[i].contentDocument;
+      } catch (err) {
+        inner = null;
+      }
+      if (!inner || !inner.body) continue;
+
+      const holder = clone.ownerDocument.createElement("div");
+      holder.setAttribute("data-inlined-frame", "true");
+      holder.innerHTML = inner.body.innerHTML;
+      copies[i].parentNode.replaceChild(holder, copies[i]);
+    }
+  }
+
   function buildShareableHtml(doc) {
     const D = doc || document;
     const clone = D.documentElement.cloneNode(true);
@@ -87,6 +136,8 @@
 
     syncFormState(D, clone);
     inlineShadow(D.documentElement, clone);
+    inlineFrames(D, clone);
+    stripNoise(clone);
 
     let doctype = "";
     try {
@@ -184,6 +235,15 @@
     'else if(a.tagName==="SELECT"){for(var j=0;j<c.options.length;j++){if(a.options[j]&&a.options[j].selected){c.options[j].setAttribute("selected","selected")}else{c.options[j].removeAttribute("selected")}}}' +
     'else if(a.type==="checkbox"||a.type==="radio"){if(a.checked){c.setAttribute("checked","checked")}else{c.removeAttribute("checked")}}' +
     'else{c.setAttribute("value",a.value)}}I(D.documentElement,CL);' +
+    'var LF=D.querySelectorAll("iframe"),CF2=CL.querySelectorAll("iframe");' +
+    "for(var f=0;f<LF.length&&f<CF2.length;f++){var bd=null;try{bd=LF[f].contentDocument}catch(e){bd=null}" +
+    "if(!bd||!bd.body)continue;var hd=D.createElement(\"div\");hd.setAttribute(\"data-inlined-frame\",\"true\");hd.innerHTML=bd.body.innerHTML;CF2[f].parentNode.replaceChild(hd,CF2[f])}" +
+    'var sc=CL.querySelectorAll("script,style");for(var s=0;s<sc.length;s++)sc[s].remove();' +
+    "var w=CL.ownerDocument.createTreeWalker(CL,128),cm=[],nn;while(nn=w.nextNode())cm.push(nn);" +
+    "for(var c2=0;c2<cm.length;c2++)cm[c2].remove();" +
+    'var al=CL.querySelectorAll("*");' +
+    "for(var e=0;e<al.length;e++){var at=al[e].attributes;for(var m=at.length-1;m>=0;m--){var nm=at[m].name.toLowerCase();" +
+    'if(nm.indexOf("on")===0||((nm==="href"||nm==="src"||nm==="action"||nm==="xlink:href")&&/^\\s*javascript:/i.test(at[m].value))){al[e].removeAttribute(at[m].name)}}}' +
     'var DT="";try{if(D.doctype){DT=new XMLSerializer().serializeToString(D.doctype)+"\\n"}}catch(e){DT=D.doctype?"<!DOCTYPE html>\\n":""}return DT+CL.outerHTML}';
 
   const APP_BODY =

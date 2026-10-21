@@ -290,3 +290,99 @@ test("the intent is carried in the URL when one is given", async () => {
     "the readable source should agree"
   );
 });
+
+/* A page with everything we want to keep out of the payload. */
+function noisyDom() {
+  const dom = new JSDOM(
+    `<!doctype html><html><head><title>Noisy</title>
+       <style>.a{color:red}</style>
+       <script>var tracker = 1;</script>
+     </head><body>
+       <article>
+         <p onclick="track()">Body text with a handler.</p>
+         <p><a href="javascript:alert(1)">bad link</a></p>
+         <!-- a comment -->
+         <iframe></iframe>
+       </article>
+     </body></html>`,
+    { url: "https://source.example/noisy", runScripts: "dangerously" }
+  );
+
+  /* jsdom does not implement srcdoc, so fill the frame in directly. */
+  const frame = dom.window.document.querySelector("iframe");
+  frame.contentDocument.body.innerHTML = "<p>content inside a frame</p>";
+
+  return dom;
+}
+
+test("the bookmarklet strips scripts, styles, comments and handlers", async () => {
+  const sources = await bookmarkletSources();
+  const dom = noisyDom();
+  const win = dom.window;
+
+  let captured = null;
+  win.navigator.share = (data) => {
+    captured = data;
+    return Promise.resolve();
+  };
+  win.eval(sources["bm-share"]);
+  win.document
+    .getElementById("__readabilityShareBtn")
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const html = captured.text;
+  assert.ok(!html.includes("<script"), "scripts should be gone");
+  assert.ok(!html.includes("<style"), "styles should be gone");
+  assert.ok(!html.includes("a comment"), "comments should be gone");
+  assert.ok(!html.includes("onclick"), "inline handlers should be gone");
+  assert.ok(!/href\s*=\s*["']\s*javascript:/i.test(html), "javascript urls should be gone");
+  assert.ok(html.includes("Body text with a handler"), "the text should remain");
+});
+
+test("the bookmarklet inlines same-origin frame content", async () => {
+  const sources = await bookmarkletSources();
+  const dom = noisyDom();
+  const win = dom.window;
+
+  let captured = null;
+  win.navigator.share = (data) => {
+    captured = data;
+    return Promise.resolve();
+  };
+  win.eval(sources["bm-share"]);
+  win.document
+    .getElementById("__readabilityShareBtn")
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.ok(
+    captured.text.includes("content inside a frame"),
+    "frame content should have been inlined: " + captured.text.slice(0, 300)
+  );
+  assert.ok(!captured.text.includes("<iframe"), "the frame element itself should be gone");
+});
+
+test("the readable source and the one-liner strip the same things", async () => {
+  const sources = await bookmarkletSources();
+
+  const oneLinerDom = noisyDom();
+  const win = oneLinerDom.window;
+  let captured = null;
+  win.navigator.share = (data) => {
+    captured = data;
+    return Promise.resolve();
+  };
+  win.eval(sources["bm-share"]);
+  win.document
+    .getElementById("__readabilityShareBtn")
+    .dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const sourceDom = noisyDom();
+  const sourceWin = sourceDom.window;
+  const bm = loadReadableSource(sourceWin);
+  const expected = bm.buildShareableHtml(sourceWin.document);
+
+  assert.equal(captured.text, expected.html, "one-liner and readable source must agree");
+});

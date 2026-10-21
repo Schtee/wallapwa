@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Collapsible Content</title>
+    <style>
+      .hidden-by-class {
+        display: none;
+      }
+    </style>
+    <script>
+      window.tracker = 1;
+    </script>
+  </head>
+  <body>
+    <article>
+      <h1>Collapsible Content</h1>
+
+      <p>
+        A short visible lead-in paragraph that is just long enough to pass the
+        readability threshold for the page as a whole.
+      </p>
+
+      <details>
+        <summary>More detail</summary>
+        <p>
+          The paragraph that lives inside a collapsed details element. It is in
+          the document either way, but it should end up marked as open.
+        </p>
+      </details>
+
+      <div style="display: none">
+        <p>
+          The real body of the article, hidden behind a display none wrapper
+          that a site would normally reveal when the reader presses a show more
+          button. It carries a substantial amount of prose so that the
+          extraction has something worth keeping, and it should survive the
+          extraction once the hidden wrapper has been revealed.
+        </p>
+        <p>
+          A second paragraph of the same hidden body, so there is enough text
+          here for the scoring algorithm to pick this block out as the main
+          content of the page rather than the short visible lead-in.
+        </p>
+      </div>
+
+      <div style="display: none">
+        <p>Accept cookies?</p>
+      </div>
+
+      <p onclick="trackClick()">A paragraph with an inline handler.</p>
+      <p><a href="javascript:alert(1)">A link with a javascript url</a></p>
+
+      <!-- a comment that should not survive -->
+
+      <p>
+        A trailing paragraph so that the visible part of the document on its
+        own is long enough to be considered readable by the algorithm.
+      </p>
+    </article>
+  </body>
+</html>
