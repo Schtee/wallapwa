@@ -63,13 +63,17 @@ test("renders the extracted article for a ?text= payload", async () => {
   dom.window.close();
 });
 
-test("shows the error state for a payload that is not an article", async () => {
+test("extracts a payload that does not look like an article", async () => {
   const dom = await loadIndex(indexUrl({ text: fixture("garbage.html") }));
   await new Promise((resolve) => setTimeout(resolve, 50));
 
   const { document } = dom.window;
-  assert.equal(document.getElementById("preview").hidden, true, "preview should be hidden");
-  assert.match(document.getElementById("status").textContent, /does not look like/i);
+  assert.equal(document.getElementById("preview").hidden, false, "preview should be visible");
+  assert.match(document.getElementById("preview-title").textContent, /Nothing here/);
+  assert.ok(
+    document.getElementById("preview-content").innerHTML.includes("We use cookies."),
+    "preview body should contain the page text"
+  );
 
   dom.window.close();
 });

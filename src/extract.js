@@ -5,7 +5,6 @@
 (function (global) {
   "use strict";
 
-  const READERABLE_DEFAULTS = { minScore: 20, minContentLength: 140 };
   const FALLBACK_BASE_URI = "https://shared.invalid/";
 
   /* Readability drops anything hidden, so a "show more" wrapper would take
@@ -118,13 +117,6 @@
 
     const doc = parseDocument(htmlString, options.sourceUrl);
     prepareDocument(doc, options.prepare);
-
-    const readerableOptions = Object.assign({}, READERABLE_DEFAULTS, options.readerable);
-    if (!global.isProbablyReaderable(doc, readerableOptions)) {
-      const err = new Error("This page does not look like a readable article.");
-      err.code = "NOT_READERABLE";
-      throw err;
-    }
 
     const article = new global.Readability(doc, options.readabilityOptions).parse();
     if (!article || !article.content) {

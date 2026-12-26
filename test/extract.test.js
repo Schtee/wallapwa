@@ -15,7 +15,7 @@ function loadAppGlobals() {
   });
   const { window } = dom;
 
-  for (const file of ["vendor/Readability-readerable.js", "vendor/Readability.js", "src/extract.js"]) {
+  for (const file of ["vendor/Readability.js", "src/extract.js"]) {
     window.eval(fs.readFileSync(path.join(ROOT, file), "utf8"));
   }
   return window;
@@ -64,12 +64,12 @@ test("resolves relative links against the provided source URL", () => {
   );
 });
 
-test("throws NOT_READERABLE for pages without an article", () => {
+test("extracts pages that do not look like articles", () => {
   const window = loadAppGlobals();
-  assert.throws(
-    () => window.Extract.extract(fixture("garbage.html"), {}),
-    (err) => err.code === "NOT_READERABLE"
-  );
+  const article = window.Extract.extract(fixture("garbage.html"), {});
+
+  assert.equal(article.title, "Nothing here");
+  assert.ok(article.content.includes("We use cookies."));
 });
 
 test("throws NO_INPUT for empty or non-string input", () => {
